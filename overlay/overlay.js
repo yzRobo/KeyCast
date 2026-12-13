@@ -96,18 +96,87 @@
     overlayEl.classList.add('theme-' + theme.preset);
 
     overlayEl.classList.toggle('transparent-keys', theme.transparentKeys === true);
+
+    applyFont(theme);
   }
 
-  // Parse a key entry's key string into its parts. A combo joins keys with a
-  // plus sign, for example "space+ctrl".
+  // The default overlay font, loaded by a static link in index.html.
+  const DEFAULT_FONT = 'DM Mono';
+  let fontLinkEl = null;
+
+  // Apply the theme's font. The family name is validated in src/config.js to
+  // letters, digits, spaces, dashes and underscores, so it is safe to place in
+  // a CSS string and a URL. A font installed on the PC that renders the overlay
+  // is used directly by name. With fontGoogle on, the family is also requested
+  // from Google Fonts, the same kind of font-only request the default font
+  // makes; the request carries the font name and nothing else.
+  function applyFont(theme) {
+    const family = typeof theme.fontFamily === 'string' && theme.fontFamily ? theme.fontFamily : DEFAULT_FONT;
+    // The default font is already the page font, so only another family needs
+    // setting here, with the default behind it while it loads.
+    overlayEl.style.fontFamily = family === DEFAULT_FONT ? '' : '"' + family + '", "' + DEFAULT_FONT + '", monospace';
+
+    const wantLink = theme.fontGoogle !== false && family !== DEFAULT_FONT;
+    const base = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(family).replace(/%20/g, '+');
+    // Ask for the regular and medium weights the caps use. Google answers the
+    // whole request with an error if a family lacks one of them, so fall back to
+    // the family's default weight in that case.
+    const href = base + ':wght@400;500&display=swap';
+    if (!wantLink) {
+      if (fontLinkEl) {
+        fontLinkEl.remove();
+        fontLinkEl = null;
+      }
+      return;
+    }
+    if (fontLinkEl && fontLinkEl.dataset.family === family) {
+      return;
+    }
+    if (fontLinkEl) {
+      fontLinkEl.remove();
+    }
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.dataset.family = family;
+    link.href = href;
+    let retried = false;
+    link.addEventListener('error', () => {
+      if (!retried) {
+        retried = true;
+        link.href = base + '&display=swap';
+      }
+    });
+    // The face arrives after the first layout. Cap sizes do not depend on it,
+    // but the counter text beside the mouse does, so the stage is measured
+    // again when it lands (see the fonts listener below).
+    document.head.appendChild(link);
+    fontLinkEl = link;
+  }
+
+  const keyNames = window.KeyCastKeyNames;
+
+  // Parse a key entry's key string into its parts, each turned into the name
+  // the listener sends (so "Left Shift" matches "lshift"). A combo joins keys
+  // with a plus sign, for example "space+ctrl".
   function comboParts(keyString) {
     return (keyString || '')
       .split('+')
-      .map((part) => part.trim())
+      .map((part) => keyNames.normalize(part))
       .filter((part) => part.length > 0);
   }
 
-  // Build the keyboard grid from the profile.
+  // Round a layout number to two decimals so free-placed positions do not
+  // render with long float tails.
+  function layoutNumber(value, fallback) {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.round(n * 100) / 100 : fallback;
+  }
+
+  // Build the keyboard from the profile. Each cap is placed absolutely at its
+  // x/y in cell units (key size plus gap), so a whole-number position lands
+  // exactly where a grid cell would and a fractional one (free placement) lands
+  // in between. span is the width in cells and scale enlarges or shrinks the
+  // whole cap, label included.
   function renderKeyboard(kb) {
     keyboardEl.innerHTML = '';
     keyElements = {};
@@ -123,10 +192,13 @@
     for (const entry of kb.keys) {
       const el = document.createElement('div');
       el.className = 'key';
-      el.style.setProperty('--col', String(entry.x + 1));
-      el.style.setProperty('--row', String(entry.y + 1));
-      if (entry.span && entry.span > 1) {
-        el.style.setProperty('--span', String(entry.span));
+      el.style.setProperty('--x', String(layoutNumber(entry.x, 0)));
+      el.style.setProperty('--y', String(layoutNumber(entry.y, 0)));
+      if (entry.span && entry.span !== 1) {
+        el.style.setProperty('--span', String(layoutNumber(entry.span, 1)));
+      }
+      if (entry.scale && entry.scale !== 1) {
+        el.style.setProperty('--ks', String(layoutNumber(entry.scale, 1)));
       }
       el.textContent = entry.label;
       keyboardEl.appendChild(el);
@@ -168,9 +240,11 @@
     }
     mouseEl.hidden = false;
 
-    // Position the mouse within the stage from its grid coordinates.
-    mouseEl.style.setProperty('--mouse-x', String(mouse.x));
-    mouseEl.style.setProperty('--mouse-y', String(mouse.y));
+    // Position the mouse within the stage from its grid coordinates, and size
+    // it by its own scale on top of the theme's key size.
+    mouseEl.style.setProperty('--mouse-x', String(layoutNumber(mouse.x, 0)));
+    mouseEl.style.setProperty('--mouse-y', String(layoutNumber(mouse.y, 4)));
+    mouseEl.style.setProperty('--mouse-scale', String(layoutNumber(mouse.scale, 1) || 1));
 
     const body = document.createElement('div');
     body.className = 'mouse-body';
@@ -266,12 +340,24 @@
   // mouse counters and side buttons. KPS, which flows after the stage, then sits
   // below whichever element reaches lowest.
   function sizeStage() {
-    // Clear any previous explicit size so the keyboard reports its natural size.
+    // Caps are absolutely positioned, so the keyboard has no size of its own.
+    // Give it the box that encloses every cap; the stage then grows from there.
+    let kbWidth = 0;
+    let kbHeight = 0;
+    if (!keyboardEl.hidden) {
+      for (const cap of keyboardEl.children) {
+        kbWidth = Math.max(kbWidth, cap.offsetLeft + cap.offsetWidth);
+        kbHeight = Math.max(kbHeight, cap.offsetTop + cap.offsetHeight);
+      }
+    }
+    keyboardEl.style.width = kbWidth + 'px';
+    keyboardEl.style.height = kbHeight + 'px';
+
     stageEl.style.width = '';
     stageEl.style.height = '';
 
-    let width = keyboardEl.offsetWidth;
-    let height = keyboardEl.offsetHeight;
+    let width = keyboardEl.hidden ? 0 : kbWidth;
+    let height = keyboardEl.hidden ? 0 : kbHeight;
 
     if (!mouseEl.hidden) {
       // offsetParent is the stage (position: relative), so these are stage-local.
@@ -362,15 +448,25 @@
     carveMouseButtons();
   }
 
+  // A custom font can finish loading after the profile was laid out, and a
+  // wider face makes the counter text beside the mouse wider. Measure again
+  // once it has loaded so the stage, and the backing behind it, still enclose
+  // everything.
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener('loadingdone', () => {
+      if (profile) {
+        sizeStage();
+        carveMouseButtons();
+      }
+    });
+  }
+
   // Key press handling. Ignores OS auto-repeat by checking existing state.
   function onKeyDown(name) {
     const els = keyElements[name];
     if (!els) {
       return;
     }
-
-    // KPS uses keydown timestamps only. Push the time and rely on trimming.
-    kpsTimestamps.push(Date.now());
 
     if (keyState[name] && keyState[name].down) {
       // Already down (auto-repeat). Do not restart timers.
@@ -642,7 +738,11 @@
 
   // Physical key state wrappers. These run for every key event, feed the live
   // physical state used by combos, then defer to the single-key cap handlers.
-  function handleKeyDown(name) {
+  //
+  // A modifier arrives with its side ("lshift"). It drives caps and combos named
+  // for that side, and also the plain name ("shift"), which counts as down while
+  // either side is held.
+  function markPhysicalDown(name) {
     const wasDown = physicalDown[name] === true;
     physicalDown[name] = true;
     if (!wasDown) {
@@ -651,12 +751,39 @@
       physicalDownAt[name] = Date.now();
       evaluateCombos(name);
     }
+  }
+
+  function handleKeyDown(name) {
+    const generic = keyNames.genericOf(name);
+    markPhysicalDown(name);
+    if (generic) {
+      markPhysicalDown(generic);
+    }
+
+    // KPS counts presses of keys shown on the overlay, once per event even when
+    // both a side cap and a plain cap light for it. Timestamps only.
+    if (keyElements[name] || (generic && keyElements[generic])) {
+      kpsTimestamps.push(Date.now());
+    }
+
     onKeyDown(name);
+    if (generic) {
+      onKeyDown(generic);
+    }
   }
 
   function handleKeyUp(name) {
     physicalDown[name] = false;
     onKeyUp(name);
+
+    const generic = keyNames.genericOf(name);
+    if (generic) {
+      const stillHeld = keyNames.sidesOf(generic).some((side) => physicalDown[side] === true);
+      if (!stillHeld) {
+        physicalDown[generic] = false;
+        onKeyUp(generic);
+      }
+    }
   }
 
   // Evaluate combo caps after a fresh press of one of their keys. A combo is a

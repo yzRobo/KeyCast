@@ -550,7 +550,7 @@ input[type="range"]:focus-visible {
 
 .key-row {
   display: grid;
-  grid-template-columns: 1.4fr 1.2fr 48px 48px 48px 52px 34px;
+  grid-template-columns: 1.4fr 1.2fr 46px 46px 46px 46px 50px 34px;
   gap: 8px;
   align-items: center;
 }
@@ -571,9 +571,15 @@ input[type="range"]:focus-visible {
   border-color: var(--accent);
 }
 
+/* A key name KeyCast does not know. The cap would never light up. */
+.key-row .mini-input.invalid,
+.text-input.invalid {
+  border-color: #d9534f;
+}
+
 .key-row-head {
   display: grid;
-  grid-template-columns: 1.4fr 1.2fr 48px 48px 48px 52px 34px;
+  grid-template-columns: 1.4fr 1.2fr 46px 46px 46px 46px 50px 34px;
   gap: 8px;
   font-size: 10px;
   letter-spacing: 0.1em;

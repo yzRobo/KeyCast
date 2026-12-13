@@ -55,6 +55,10 @@ body {
    * element; declared in :root it would keep the default color whatever the
    * theme says. */
   --key-idle-fill: var(--key-idle);
+  /* One layout cell: the theme's key size. The mouse redefines --key-size for
+   * its own parts to apply its scale, so its position uses this instead and
+   * stays on the keyboard's grid. */
+  --cell: var(--key-size);
 }
 
 /* Transparent keys: idle keys and mouse parts drop their fill, leaving only the
@@ -71,18 +75,22 @@ body {
   position: relative;
 }
 
-/* Keyboard grid. Each key is placed by its configured x/y, with optional span. */
+/* Keyboard. Each cap is placed absolutely by its configured x/y in cells (key
+ * size plus gap), so whole-number positions sit exactly on the grid and
+ * fractional ones (free placement) sit in between. overlay.js sizes this box
+ * to enclose every cap. --span is the width in cells and --ks scales the whole
+ * cap, label included. */
 .keyboard {
-  display: grid;
-  grid-auto-rows: var(--key-size);
-  grid-auto-columns: var(--key-size);
-  gap: var(--key-gap);
+  position: relative;
 }
 
 .key {
-  grid-row: var(--row);
-  grid-column: var(--col) / span var(--span, 1);
-  height: var(--key-size);
+  --ks: 1;
+  position: absolute;
+  left: calc(var(--x, 0) * (var(--key-size) + var(--key-gap)));
+  top: calc(var(--y, 0) * (var(--key-size) + var(--key-gap)));
+  width: calc((var(--span, 1) * var(--key-size) + (var(--span, 1) - 1) * var(--key-gap)) * var(--ks));
+  height: calc(var(--key-size) * var(--ks));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -91,9 +99,9 @@ body {
   background: var(--key-idle-fill);
   color: var(--text-idle);
   border: 1.5px solid var(--border-idle);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--ks));
 
-  font-size: calc(var(--key-size) * 0.3);
+  font-size: calc(var(--key-size) * 0.3 * var(--ks));
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -155,8 +163,12 @@ body {
  * keyboard grid and scales with the theme. */
 .mouse {
   position: absolute;
-  left: calc(var(--mouse-x, 0) * (var(--key-size) + var(--key-gap)));
-  top: calc(var(--mouse-y, 4) * (var(--key-size) + var(--key-gap)));
+  left: calc(var(--mouse-x, 0) * (var(--cell) + var(--key-gap)));
+  top: calc(var(--mouse-y, 4) * (var(--cell) + var(--key-gap)));
+  /* Every mouse part below is sized from --key-size, so redefining it here
+   * applies the mouse's own scale to the whole schematic, counters included,
+   * without moving its anchor. */
+  --key-size: calc(var(--cell) * var(--mouse-scale, 1));
   display: flex;
   align-items: flex-start;
   gap: var(--key-gap);

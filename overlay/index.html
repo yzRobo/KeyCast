@@ -6,8 +6,9 @@
   <title>KeyCast Overlay</title>
 
   <!-- Overlay font: DM Mono, with a plain monospace fallback. Loaded from
-       Google Fonts. This is the only outbound request the overlay page makes,
-       and it is a font request only. No input data leaves the machine. -->
+       Google Fonts. Font requests are the only outbound requests the overlay
+       page makes: this one, plus a custom font the user picked if they left
+       "Load font from Google Fonts" on. No input data leaves the machine. -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -28,6 +29,7 @@
     <div id="kps" class="kps" hidden></div>
   </div>
 
+  <script src="keynames.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

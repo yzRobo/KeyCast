@@ -60,20 +60,36 @@
             row to make room. Drag its right edge to make it wider. Drag across
             empty space to select several keys, or shift-click to add and remove
             keys from a selection, then move them together. Use the Key size
-            slider in the Theme section for overall size.
+            slider in the Theme section for overall size, and the Size column
+            below to make one key bigger or smaller than the rest.
             <br />
             Combo: join keys with a plus sign in the Key field (for example
             space+ctrl) to make one cap that flashes when both are pressed within
             the timing window. The ms field sets that window. This is great for
             inputs like the Apex Superglide.
           </div>
+          <div class="row">
+            <span class="row-label">Free placement
+              <span class="row-sublabel">
+                Move and resize keys and the mouse in small steps instead of
+                snapping to the grid. Keys can overlap, and nothing is bumped
+                out of the way. Turn it off to snap back to whole cells on the
+                next drag.
+              </span>
+            </span>
+            <label class="toggle">
+              <input type="checkbox" id="layoutFreeMode" />
+              <span class="track"></span><span class="thumb"></span>
+            </label>
+          </div>
           <div id="layoutEditor" class="layout-editor"></div>
           <div class="key-row-head">
-            <span title="The key name, for example w or space. Join keys with a plus sign (space+ctrl) to make a timing combo.">Key</span>
+            <span title="The key name, for example w, space, shift (either side), lshift or rshift. Join keys with a plus sign (space+ctrl) to make a timing combo. A red outline means KeyCast does not know the name.">Key</span>
             <span title="Text shown on the cap, for example JUMP.">Label</span>
             <span title="Column position on the grid.">X</span>
             <span title="Row position on the grid.">Y</span>
             <span title="How many columns wide the cap is.">Span</span>
+            <span title="Size of this key relative to the others. 1 is normal; 0.5 to 3.">Size</span>
             <span title="Combo timing window in milliseconds. Only applies when the Key field is a combo (contains a plus sign).">ms</span>
             <span></span>
           </div>
@@ -151,10 +167,20 @@
             </span>
           </span>
           <div class="inline-label">
-            <input type="number" id="mouseX" class="number-input" min="0" max="64"
+            <input type="number" id="mouseX" class="number-input" min="0" max="64" step="any"
                    title="Column (X) on the grid" />
-            <input type="number" id="mouseY" class="number-input" min="0" max="64"
+            <input type="number" id="mouseY" class="number-input" min="0" max="64" step="any"
                    title="Row (Y) on the grid" />
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">Mouse size
+            <span class="row-sublabel">Size of the mouse relative to the keys</span>
+          </span>
+          <div class="slider-field">
+            <input type="range" id="sliderMouseScale" min="0.5" max="3" step="0.05" />
+            <span class="slider-value" id="valMouseScale"></span>
           </div>
         </div>
 
@@ -303,6 +329,44 @@
         <div class="row">
           <span class="row-label">Border pressed</span>
           <div class="color-field" data-color="borderPressed"></div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">Font
+            <span class="row-sublabel">
+              Any font installed on the PC running OBS, by name, or any Google
+              Fonts family. For a 2PC setup, an installed font must be on the
+              streaming PC.
+            </span>
+          </span>
+          <input type="text" id="themeFont" class="text-input" list="fontSuggestions"
+                 spellcheck="false" maxlength="64"
+                 title="Type a font name and press Enter. Leave empty for the default, DM Mono." />
+          <datalist id="fontSuggestions">
+            <option value="DM Mono"></option>
+            <option value="JetBrains Mono"></option>
+            <option value="Roboto Mono"></option>
+            <option value="Space Mono"></option>
+            <option value="IBM Plex Mono"></option>
+            <option value="Inter"></option>
+            <option value="Roboto"></option>
+            <option value="Montserrat"></option>
+            <option value="Oswald"></option>
+            <option value="Rajdhani"></option>
+            <option value="Teko"></option>
+            <option value="Orbitron"></option>
+            <option value="Bebas Neue"></option>
+            <option value="Press Start 2P"></option>
+          </datalist>
+        </div>
+        <div class="row">
+          <span class="row-label">Load font from Google Fonts
+            <span class="row-sublabel">
+              Fetches the font by name, the same way the default font loads. Turn
+              off to use only fonts installed on the PC.
+            </span>
+          </span>
+          <label class="toggle"><input type="checkbox" id="themeFontGoogle" /><span class="track"></span><span class="thumb"></span></label>
         </div>
 
         <div class="row">
@@ -480,6 +544,7 @@
 
   <div id="toast" class="toast"></div>
 
+  <script src="../overlay/keynames.js"></script>
   <script src="config-ui.js"></script>
 </body>
 </html>

@@ -86,6 +86,9 @@ function getDefaultConfig() {
             // used to sit; the user can drag it anywhere from here.
             x: 0,
             y: 4,
+            // Size of the mouse schematic relative to the theme's key size, so
+            // the mouse can be made bigger or smaller than the keys.
+            scale: 1,
             buttons: {
               lmb: { show: true, counter: false },
               rmb: { show: true, counter: false },
@@ -115,6 +118,11 @@ function getDefaultConfig() {
             // Draw idle keys and the mouse with no fill, so only the outline and
             // label show over the scene. Pressed and held keys still fill.
             transparentKeys: false,
+            // Font for key labels and counters. A font installed on the PC that
+            // renders the overlay works by name; with fontGoogle on, the family
+            // is also loaded from Google Fonts.
+            fontFamily: 'DM Mono',
+            fontGoogle: true,
             animation: 'fade',
             keySize: 48,
             keyGap: 6,
@@ -123,6 +131,13 @@ function getDefaultConfig() {
           },
           counters: {
             kps: false
+          },
+          layout: {
+            // Free placement in the layout editor: keys and the mouse move and
+            // resize in small steps instead of snapping to whole grid cells,
+            // and may overlap. Only changes how the editor drags; the overlay
+            // draws whatever positions are saved.
+            freeMode: false
           }
         }
       }
@@ -154,6 +169,26 @@ function pickColor(value, fallback) {
   return isHexColor(value) ? value : fallback;
 }
 
+// A layout number in cell units, clamped and rounded to two decimals so free
+// placement does not store long float tails.
+function layoutNumber(value, min, max, fallback) {
+  return Math.round(clampNumber(value, min, max, fallback) * 100) / 100;
+}
+
+// A font family name. Restricted to letters, digits, spaces, dashes and
+// underscores because the overlay places it inside a CSS string and a Google
+// Fonts URL; anything else falls back to the default font.
+function pickFontFamily(value, fallback) {
+  if (typeof value !== 'string') {
+    return fallback;
+  }
+  const trimmed = value.trim().replace(/\s+/g, ' ');
+  if (trimmed.length === 0 || trimmed.length > 64 || !/^[A-Za-z0-9 _-]+$/.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 // Validate and normalize a single key entry. Drops invalid entries by returning
 // null so the caller can filter them out.
 function validateKey(entry) {
@@ -166,13 +201,20 @@ function validateKey(entry) {
   const validated = {
     key: entry.key,
     label: typeof entry.label === 'string' ? entry.label : entry.key.toUpperCase(),
-    x: clampNumber(entry.x, 0, 64, 0),
-    y: clampNumber(entry.y, 0, 64, 0)
+    x: layoutNumber(entry.x, 0, 64, 0),
+    y: layoutNumber(entry.y, 0, 64, 0)
   };
-  // span is optional. Only include it when it is a sensible value above 1.
-  const span = clampNumber(entry.span, 1, 12, 1);
-  if (span > 1) {
+  // span (width in cells) is optional and only stored when it is not 1. Below
+  // 1 is allowed for free placement, where a cap can be narrower than a cell.
+  const span = layoutNumber(entry.span, 0.5, 12, 1);
+  if (span !== 1) {
     validated.span = span;
+  }
+  // scale enlarges or shrinks the whole cap and its label. Optional, stored
+  // only when it is not 1.
+  const scale = layoutNumber(entry.scale, 0.5, 3, 1);
+  if (scale !== 1) {
+    validated.scale = scale;
   }
   // A combo key joins two or more keys with a plus sign, for example
   // "space+ctrl". The window is how close (in milliseconds) the presses must
@@ -229,6 +271,7 @@ function validateProfile(profile, fallbackName) {
   const animation = VALID_ANIMATIONS.includes(themeSafe.animation) ? themeSafe.animation : 'fade';
 
   const countersSafe = safe.counters && typeof safe.counters === 'object' ? safe.counters : {};
+  const layoutSafe = safe.layout && typeof safe.layout === 'object' ? safe.layout : {};
 
   return {
     name: typeof safe.name === 'string' && safe.name.length > 0 ? safe.name : fallbackName,
@@ -238,8 +281,9 @@ function validateProfile(profile, fallbackName) {
     },
     mouse: {
       enabled: mouseSafe.enabled === true,
-      x: clampNumber(mouseSafe.x, 0, 64, defaults.mouse.x),
-      y: clampNumber(mouseSafe.y, 0, 64, defaults.mouse.y),
+      x: layoutNumber(mouseSafe.x, 0, 64, defaults.mouse.x),
+      y: layoutNumber(mouseSafe.y, 0, 64, defaults.mouse.y),
+      scale: layoutNumber(mouseSafe.scale, 0.5, 3, defaults.mouse.scale),
       buttons: {
         lmb: validateMouseButton(buttonsSafe.lmb),
         rmb: validateMouseButton(buttonsSafe.rmb),
@@ -260,6 +304,8 @@ function validateProfile(profile, fallbackName) {
       borderIdle: pickColor(themeSafe.borderIdle, defaults.theme.borderIdle),
       borderPressed: pickColor(themeSafe.borderPressed, defaults.theme.borderPressed),
       transparentKeys: themeSafe.transparentKeys === true,
+      fontFamily: pickFontFamily(themeSafe.fontFamily, defaults.theme.fontFamily),
+      fontGoogle: themeSafe.fontGoogle !== false,
       animation,
       keySize: clampNumber(themeSafe.keySize, 24, 128, defaults.theme.keySize),
       keyGap: clampNumber(themeSafe.keyGap, 0, 48, defaults.theme.keyGap),
@@ -268,6 +314,9 @@ function validateProfile(profile, fallbackName) {
     },
     counters: {
       kps: countersSafe.kps === true
+    },
+    layout: {
+      freeMode: layoutSafe.freeMode === true
     }
   };
 }

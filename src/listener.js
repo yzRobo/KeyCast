@@ -89,13 +89,14 @@ function buildKeycodeNameMap() {
     if (/^[A-Z]$/.test(name)) {
       return name.toLowerCase();
     }
-    // Modifier variants collapse to a single base name so a configured "ctrl"
-    // key lights up for either the left or right physical key.
+    // Modifiers are sent with their side ("lshift", "rshift"). The overlay
+    // lights a cap named for one side only for that key, and a cap with the
+    // plain name ("shift") for either side, so both kinds of layout work.
     const collapse = {
-      Ctrl: 'ctrl', CtrlRight: 'ctrl',
-      Shift: 'shift', ShiftRight: 'shift',
-      Alt: 'alt', AltRight: 'alt',
-      Meta: 'meta', MetaRight: 'meta',
+      Ctrl: 'lctrl', CtrlRight: 'rctrl',
+      Shift: 'lshift', ShiftRight: 'rshift',
+      Alt: 'lalt', AltRight: 'ralt',
+      Meta: 'lmeta', MetaRight: 'rmeta',
       ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right'
     };
     if (collapse[name]) {

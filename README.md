@@ -45,7 +45,10 @@ and never written anywhere. Both paths send the overlay the relative direction
 of movement only, never where the pointer is on screen.
 
 The only outbound request is to Google Fonts, for the typefaces. No input is
-involved. To run fully offline, swap the Google Fonts links for local font files.
+involved. If you pick a custom overlay font with **Load font from Google Fonts**
+on, that request names the font and nothing else. To run fully offline, turn
+that option off and use a font installed on the PC, or swap the Google Fonts
+links for local font files.
 
 ---
 
@@ -136,7 +139,19 @@ Everything is set in the KeyCast window. No file editing needed.
   Drag its right edge to make it wider. Drag across empty space to select several
   keys at once (or shift-click to add and remove them from a selection) and move
   them together. The list below also lets you set exact values and add, remove,
-  or relabel keys.
+  or relabel keys, and its **Size** column makes one key bigger or smaller than
+  the rest.
+- **Free placement:** turn it on above the layout editor to move and resize keys
+  and the mouse in small steps instead of snapping to the grid. Keys may then
+  overlap; nothing is bumped out of the way. Turn it off again and the next drag
+  snaps back to whole cells.
+- **Key names:** the Key field takes names such as `w`, `1`, `space`, `enter`,
+  `tab`, `capslock`, `escape`, `f1`, `up`, `numpad0`, `semicolon`. For modifiers,
+  `shift`, `ctrl`, `alt`, and `meta` (the Windows key) light up for either side
+  of the keyboard, while `lshift`, `rshift`, `lctrl`, `rctrl`, `lalt`, `ralt`,
+  `lmeta`, and `rmeta` light up for one side only. Common spellings like
+  `Left Shift` or `ShiftRight` are converted for you, and a name KeyCast does not
+  recognize is outlined in red.
 - **Combo keys:** join two or more keys with a plus sign in the Key field (for
   example `space+ctrl`) to make a single cap that flashes only when those keys
   are pressed within a tight timing window. The `ms` field next to each key sets
@@ -151,7 +166,7 @@ Everything is set in the KeyCast window. No file editing needed.
 - **Mouse:** turn the mouse on or off, pick which buttons show, toggle the scroll
   flash and per-button click counters. Position it anywhere by dragging the
   MOUSE box in the layout editor, or set its grid column and row in the Mouse
-  section.
+  section. **Mouse size** makes the mouse bigger or smaller than the keys.
 - **Movement indicator:** shows which way you are moving the mouse, drawn on the
   palm area of the mouse. Three styles: a dot that pushes off centre and springs
   back, an arrow that points the way and grows with speed, and a fading trail.
@@ -163,7 +178,11 @@ Everything is set in the KeyCast window. No file editing needed.
 - **Theme:** choose a preset, then change any color, the animation, and the size,
   gap, and scale. Turn on **Transparent keys** to remove the fill from idle keys
   and the mouse, so only the outline and label show over your scene. Keys still
-  fill with the pressed color when you press them.
+  fill with the pressed color when you press them. **Font** sets the typeface for
+  labels and counters: type the name of any font installed on the PC running
+  OBS, or any Google Fonts family (loaded automatically while **Load font from
+  Google Fonts** is on). For a 2PC setup, an installed font has to be on the
+  streaming PC.
 - **Counters:** turn the keys-per-second display on or off.
 - **Server:** change the port.
 

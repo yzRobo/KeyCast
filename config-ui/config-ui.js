@@ -66,12 +66,53 @@
   const LE_MOUSE_W = 1.6;
   const LE_MOUSE_H = 2.4;
 
+  // The overlay's default font. Matches src/config.js and overlay/overlay.js.
+  const DEFAULT_FONT = 'DM Mono';
+
   // --- element references ---
   const el = (id) => document.getElementById(id);
   const profileSelect = el('profileSelect');
 
   function activeProfile() {
     return config.profiles.list[activeId];
+  }
+
+  // Key name rules shared with the overlay (overlay/keynames.js).
+  const keyNames = window.KeyCastKeyNames;
+
+  // Layout editor settings live under profile.layout, which configs saved by
+  // older versions lack. Everything that writes one goes through here.
+  function layoutSettings() {
+    const p = activeProfile();
+    if (!p.layout || typeof p.layout !== 'object') {
+      p.layout = { freeMode: false };
+    }
+    return p.layout;
+  }
+
+  // Free placement: drags move and resize in small steps rather than whole
+  // cells, and keys may overlap instead of bumping each other down.
+  function isFreeMode() {
+    const layout = activeProfile().layout;
+    return !!(layout && layout.freeMode);
+  }
+
+  // Round to two decimals, the precision positions and sizes are stored at.
+  function round2(n) {
+    return Math.round(n * 100) / 100;
+  }
+
+  // Turn a drag distance in editor pixels into a position change in cells:
+  // whole cells normally, twentieths of a cell with free placement on.
+  function dragCells(pixels) {
+    const cells = pixels / LE_PITCH;
+    return isFreeMode() ? round2(Math.round(cells * 20) / 20) : Math.round(cells);
+  }
+
+  // Place a dragged coordinate: whole cells normally, so a layout snaps back
+  // onto the grid once free placement is turned off; as is with it on.
+  function placeCoord(value) {
+    return Math.max(0, isFreeMode() ? round2(value) : Math.round(value));
   }
 
   // Persist the current config. Validation happens in the main process, which
@@ -142,15 +183,34 @@
 
   // --- visual layout editor (drag to move, drag edge to resize) ---
   function keySpan(entry) {
-    return entry.span && entry.span > 1 ? entry.span : 1;
+    return entry.span && entry.span > 0 ? entry.span : 1;
   }
 
-  // Two keys collide when they sit on the same row and their column ranges
-  // overlap. Keys are one cell tall; span only widens them horizontally.
+  function keyScale(entry) {
+    return entry.scale && entry.scale > 0 ? entry.scale : 1;
+  }
+
+  // On-screen size of a key box in the editor, mirroring the overlay: span
+  // cells wide (with the gaps between them), one cell tall, all times scale.
+  function boxWidth(entry) {
+    const span = keySpan(entry);
+    return (span * LE_CELL + (span - 1) * LE_GAP) * keyScale(entry);
+  }
+
+  function boxHeight(entry) {
+    return LE_CELL * keyScale(entry);
+  }
+
+  // Two keys collide when their boxes overlap. For ordinary one-cell-tall keys
+  // on whole-number positions this is the same as sharing a row with
+  // overlapping columns.
   function keysOverlap(a, b) {
-    const as = keySpan(a);
-    const bs = keySpan(b);
-    return a.y === b.y && a.x < b.x + bs && b.x < a.x + as;
+    const ax = a.x * LE_PITCH;
+    const ay = a.y * LE_PITCH;
+    const bx = b.x * LE_PITCH;
+    const by = b.y * LE_PITCH;
+    return ax < bx + boxWidth(b) && bx < ax + boxWidth(a) &&
+      ay < by + boxHeight(b) && by < ay + boxHeight(a);
   }
 
   // Resolve overlaps by bumping keys down a row. Keys whose indices are in the
@@ -158,6 +218,10 @@
   // on is pushed down, cascading until nothing overlaps. Always moving down and
   // the iteration guard keep this from looping forever.
   function resolveCollisions(fixed) {
+    // With free placement keys may overlap on purpose, so nothing is bumped.
+    if (isFreeMode()) {
+      return;
+    }
     const keys = activeProfile().keyboard.keys;
     let moved = true;
     let guard = 0;
@@ -202,10 +266,10 @@
       if (!box) {
         return;
       }
-      const span = keySpan(entry);
       box.style.left = (LE_PAD + entry.x * LE_PITCH) + 'px';
       box.style.top = (LE_PAD + entry.y * LE_PITCH) + 'px';
-      box.style.width = (span * LE_CELL + (span - 1) * LE_GAP) + 'px';
+      box.style.width = boxWidth(entry) + 'px';
+      box.style.height = boxHeight(entry) + 'px';
     });
   }
 
@@ -253,12 +317,12 @@
     let maxCol = 6;
     let maxRow = 4;
     keys.forEach((entry) => {
-      maxCol = Math.max(maxCol, entry.x + keySpan(entry));
-      maxRow = Math.max(maxRow, entry.y + 1);
+      maxCol = Math.max(maxCol, Math.ceil(entry.x + (boxWidth(entry) + LE_GAP) / LE_PITCH));
+      maxRow = Math.max(maxRow, Math.ceil(entry.y + (boxHeight(entry) + LE_GAP) / LE_PITCH));
     });
     if (mouse.enabled) {
-      maxCol = Math.max(maxCol, Math.ceil(mouse.x + LE_MOUSE_W));
-      maxRow = Math.max(maxRow, Math.ceil(mouse.y + LE_MOUSE_H));
+      maxCol = Math.max(maxCol, Math.ceil(mouse.x + LE_MOUSE_W * mouseScale()));
+      maxRow = Math.max(maxRow, Math.ceil(mouse.y + LE_MOUSE_H * mouseScale()));
     }
     maxCol += 1;
     maxRow += 1;
@@ -269,13 +333,12 @@
     editor.style.height = (LE_PAD * 2 + maxRow * LE_PITCH - LE_GAP) + 'px';
 
     keys.forEach((entry, index) => {
-      const span = keySpan(entry);
       const box = document.createElement('div');
       box.className = 'le-key' + (selectedKeyIndices.has(index) ? ' selected' : '');
       box.style.left = (LE_PAD + entry.x * LE_PITCH) + 'px';
       box.style.top = (LE_PAD + entry.y * LE_PITCH) + 'px';
-      box.style.width = (span * LE_CELL + (span - 1) * LE_GAP) + 'px';
-      box.style.height = LE_CELL + 'px';
+      box.style.width = boxWidth(entry) + 'px';
+      box.style.height = boxHeight(entry) + 'px';
 
       const label = document.createElement('span');
       label.className = 'le-key-label';
@@ -330,8 +393,8 @@
       mbox.title = 'Drag to move the mouse overlay';
       mbox.style.left = (LE_PAD + mouse.x * LE_PITCH) + 'px';
       mbox.style.top = (LE_PAD + mouse.y * LE_PITCH) + 'px';
-      mbox.style.width = (LE_MOUSE_W * LE_CELL) + 'px';
-      mbox.style.height = (LE_MOUSE_H * LE_CELL) + 'px';
+      mbox.style.width = (LE_MOUSE_W * LE_CELL * mouseScale()) + 'px';
+      mbox.style.height = (LE_MOUSE_H * LE_CELL * mouseScale()) + 'px';
 
       const mlabel = document.createElement('span');
       mlabel.className = 'le-mouse-label';
@@ -361,10 +424,8 @@
     box.classList.add('dragging');
 
     const move = (ev) => {
-      const dx = Math.round((ev.clientX - startPX) / LE_PITCH);
-      const dy = Math.round((ev.clientY - startPY) / LE_PITCH);
-      mouse.x = Math.max(0, x0 + dx);
-      mouse.y = Math.max(0, y0 + dy);
+      mouse.x = placeCoord(x0 + dragCells(ev.clientX - startPX));
+      mouse.y = placeCoord(y0 + dragCells(ev.clientY - startPY));
       box.style.left = (LE_PAD + mouse.x * LE_PITCH) + 'px';
       box.style.top = (LE_PAD + mouse.y * LE_PITCH) + 'px';
     };
@@ -400,15 +461,15 @@
     fixed.forEach((i) => leBoxes[i] && leBoxes[i].classList.add('dragging'));
 
     const move = (ev) => {
-      const dx = Math.round((ev.clientX - startPX) / LE_PITCH);
-      const dy = Math.round((ev.clientY - startPY) / LE_PITCH);
+      const dx = dragCells(ev.clientX - startPX);
+      const dy = dragCells(ev.clientY - startPY);
       // Clamp the shift so no selected key crosses the top or left edge while
       // keeping the group's relative spacing.
       const sx = Math.max(dx, -minX0);
       const sy = Math.max(dy, -minY0);
       starts.forEach((s) => {
-        keys[s.i].x = s.x0 + sx;
-        keys[s.i].y = s.y0 + sy;
+        keys[s.i].x = placeCoord(s.x0 + sx);
+        keys[s.i].y = placeCoord(s.y0 + sy);
       });
       resolveCollisions(fixed);
       repositionBoxes();
@@ -431,12 +492,21 @@
     const entry = keys[index];
     const startPX = e.clientX;
     const startSpan = keySpan(entry);
+    const startWidth = boxWidth(entry);
     box.classList.add('resizing');
 
     const move = (ev) => {
-      const d = Math.round((ev.clientX - startPX) / LE_PITCH);
-      const span = Math.min(12, Math.max(1, startSpan + d));
-      if (span > 1) {
+      let span;
+      if (isFreeMode()) {
+        // Follow the pointer: turn the new box width back into a span, in
+        // twentieths of a cell, allowing caps narrower than one cell.
+        const width = Math.max(1, startWidth + ev.clientX - startPX) / keyScale(entry);
+        span = Math.min(12, Math.max(0.5, Math.round(((width + LE_GAP) / LE_PITCH) * 20) / 20));
+      } else {
+        const d = Math.round((ev.clientX - startPX) / (LE_PITCH * keyScale(entry)));
+        span = Math.min(12, Math.max(1, Math.round(startSpan + d)));
+      }
+      if (span !== 1) {
         entry.span = span;
       } else {
         delete entry.span;
@@ -525,6 +595,8 @@
       const parts = comboParts(sg.key);
       el('sgKey1').value = parts[0] || '';
       el('sgKey2').value = parts[1] || '';
+      markKeyField(el('sgKey1'), parts[0] || '');
+      markKeyField(el('sgKey2'), parts[1] || '');
       el('sgWindow').value = typeof sg.window === 'number' ? sg.window : 33;
     }
   }
@@ -537,6 +609,8 @@
     }
     const first = el('sgKey1').value.trim().toLowerCase();
     const second = el('sgKey2').value.trim().toLowerCase();
+    markKeyField(el('sgKey1'), first);
+    markKeyField(el('sgKey2'), second);
     // Keep both in order. If one is missing the cap simply will not trigger
     // until both are filled in.
     sg.key = [first, second].filter(Boolean).join('+');
@@ -562,13 +636,28 @@
       row.className = 'key-row';
 
       const keyInput = makeMiniInput('text', entry.key);
+      markKeyField(keyInput, entry.key);
       keyInput.addEventListener('input', () => {
         entry.key = keyInput.value.trim().toLowerCase();
+        markKeyField(keyInput, entry.key);
         // Becoming or ceasing to be a combo changes whether the timing field
         // applies, so refresh the row and its enabled state.
         syncComboField();
         renderLayoutEditor();
         scheduleSave();
+      });
+
+      // Once the field is left, rewrite what was typed into the names the app
+      // uses ("Left Shift" becomes "lshift"), so the list shows what will match.
+      keyInput.addEventListener('change', () => {
+        const canonical = canonicalKey(keyInput.value);
+        if (canonical !== entry.key) {
+          entry.key = canonical;
+          keyInput.value = canonical;
+          markKeyField(keyInput, canonical);
+          renderLayoutEditor();
+          scheduleSave();
+        }
       });
 
       const labelInput = makeMiniInput('text', entry.label);
@@ -578,27 +667,50 @@
         scheduleSave();
       });
 
+      // Positions and sizes accept decimals, for free placement.
       const xInput = makeMiniInput('number', entry.x);
+      xInput.step = 'any';
       xInput.addEventListener('input', () => {
-        entry.x = clampInt(xInput.value, 0, 64, 0);
+        entry.x = clampFloat(xInput.value, 0, 64, 0);
         renderLayoutEditor();
         scheduleSave();
       });
 
       const yInput = makeMiniInput('number', entry.y);
+      yInput.step = 'any';
       yInput.addEventListener('input', () => {
-        entry.y = clampInt(yInput.value, 0, 64, 0);
+        entry.y = clampFloat(yInput.value, 0, 64, 0);
         renderLayoutEditor();
         scheduleSave();
       });
 
       const spanInput = makeMiniInput('number', entry.span || 1);
+      spanInput.step = 'any';
+      spanInput.min = '0.5';
       spanInput.addEventListener('input', () => {
-        const span = clampInt(spanInput.value, 1, 12, 1);
-        if (span > 1) {
+        const span = clampFloat(spanInput.value, 0.5, 12, 1);
+        if (span !== 1) {
           entry.span = span;
         } else {
           delete entry.span;
+        }
+        renderLayoutEditor();
+        scheduleSave();
+      });
+
+      // Size scales the whole cap and its label, independent of the theme's
+      // key size. 1 is the normal size.
+      const scaleInput = makeMiniInput('number', entry.scale || 1);
+      scaleInput.step = '0.1';
+      scaleInput.min = '0.5';
+      scaleInput.max = '3';
+      scaleInput.title = 'Size of this key relative to the others (0.5 to 3)';
+      scaleInput.addEventListener('input', () => {
+        const scale = clampFloat(scaleInput.value, 0.5, 3, 1);
+        if (scale !== 1) {
+          entry.scale = scale;
+        } else {
+          delete entry.scale;
         }
         renderLayoutEditor();
         scheduleSave();
@@ -655,6 +767,7 @@
       row.appendChild(xInput);
       row.appendChild(yInput);
       row.appendChild(spanInput);
+      row.appendChild(scaleInput);
       row.appendChild(windowInput);
       row.appendChild(remove);
       list.appendChild(row);
@@ -686,6 +799,44 @@
   // one, managed by the dedicated Superglide section.
   function findSuperglide() {
     return activeProfile().keyboard.keys.find((k) => k.ordered === true);
+  }
+
+  // Like clampInt but keeps decimals, rounded to two places.
+  function clampFloat(value, min, max, fallback) {
+    const n = parseFloat(value);
+    if (!Number.isFinite(n)) {
+      return fallback;
+    }
+    return round2(Math.min(max, Math.max(min, n)));
+  }
+
+  // Rewrite a key string into the names the app uses, part by part, so
+  // "Left Shift" becomes "lshift" and "Shift + Control" becomes "shift+ctrl".
+  function canonicalKey(keyString) {
+    return comboParts(keyString).map((part) => keyNames.normalize(part)).join('+');
+  }
+
+  // Outline a key field in red when any part of it is not a key the app can
+  // see, with a tooltip naming the problem. Such a cap would never light up.
+  function markKeyField(input, keyString) {
+    const parts = comboParts(keyString);
+    const unknown = parts.filter((part) => !keyNames.isKnown(part));
+    const bad = parts.length === 0 || unknown.length > 0;
+    input.classList.toggle('invalid', bad);
+    if (parts.length === 0) {
+      input.title = 'Enter a key name, for example w, space or lshift.';
+    } else if (unknown.length > 0) {
+      input.title = 'Not a key name KeyCast knows: ' + unknown.join(', ') +
+        '. Examples: w, 1, space, enter, f1, shift (either side), lshift, rshift, ctrl, lctrl, alt, tab, capslock.';
+    } else {
+      input.title = '';
+    }
+  }
+
+  // The mouse's own size relative to the theme's key size.
+  function mouseScale() {
+    const scale = activeProfile().mouse.scale;
+    return typeof scale === 'number' && scale > 0 ? scale : 1;
   }
 
   function clampInt(value, min, max, fallback) {
@@ -749,6 +900,9 @@
 
     el('mouseEnabled').checked = p.mouse.enabled;
     populateMousePosition();
+    el('sliderMouseScale').value = mouseScale();
+    el('valMouseScale').textContent = mouseScale().toFixed(2) + 'x';
+    el('layoutFreeMode').checked = isFreeMode();
     el('mouseLmbShow').checked = p.mouse.buttons.lmb.show;
     el('mouseLmbCounter').checked = p.mouse.buttons.lmb.counter;
     el('mouseRmbShow').checked = p.mouse.buttons.rmb.show;
@@ -766,6 +920,8 @@
     renderTransparentKeys();
     refreshColorFields();
     el('themeAnimation').value = p.theme.animation;
+    el('themeFont').value = p.theme.fontFamily || DEFAULT_FONT;
+    el('themeFontGoogle').checked = p.theme.fontGoogle !== false;
 
     el('sliderKeySize').value = p.theme.keySize;
     el('valKeySize').textContent = p.theme.keySize + 'px';
@@ -802,7 +958,7 @@
       const keys = activeProfile().keyboard.keys;
       // Place the new key just below the lowest existing row so it lands in an
       // empty spot, ready to drag into position.
-      const nextRow = keys.reduce((max, k) => Math.max(max, k.y + 1), 0);
+      const nextRow = keys.reduce((max, k) => Math.max(max, Math.ceil(k.y + keyScale(k))), 0);
       keys.push({ key: '', label: 'NEW', x: 0, y: nextRow });
       selectedKeyIndices = new Set([keys.length - 1]);
       renderKeyList();
@@ -815,7 +971,7 @@
       const keys = activeProfile().keyboard.keys;
       if (e.target.checked) {
         if (!findSuperglide()) {
-          const nextRow = keys.reduce((max, k) => Math.max(max, k.y + 1), 0);
+          const nextRow = keys.reduce((max, k) => Math.max(max, Math.ceil(k.y + keyScale(k))), 0);
           // Defaults: jump (space) then crouch (ctrl), within 33 ms. The user
           // changes the two keys and the window to match their setup and FPS.
           keys.push({
@@ -857,13 +1013,25 @@
       scheduleSave();
     });
     el('mouseX').addEventListener('input', () => {
-      activeProfile().mouse.x = clampInt(el('mouseX').value, 0, 64, 0);
+      activeProfile().mouse.x = clampFloat(el('mouseX').value, 0, 64, 0);
       renderLayoutEditor();
       scheduleSave();
     });
     el('mouseY').addEventListener('input', () => {
-      activeProfile().mouse.y = clampInt(el('mouseY').value, 0, 64, 0);
+      activeProfile().mouse.y = clampFloat(el('mouseY').value, 0, 64, 0);
       renderLayoutEditor();
+      scheduleSave();
+    });
+    el('sliderMouseScale').addEventListener('input', (e) => {
+      const scale = clampFloat(e.target.value, 0.5, 3, 1);
+      activeProfile().mouse.scale = scale;
+      el('valMouseScale').textContent = scale.toFixed(2) + 'x';
+      renderLayoutEditor();
+      scheduleSave();
+    });
+
+    el('layoutFreeMode').addEventListener('change', (e) => {
+      layoutSettings().freeMode = e.target.checked;
       scheduleSave();
     });
     bindMouseToggle('mouseLmbShow', (p, v) => { p.mouse.buttons.lmb.show = v; });
@@ -920,6 +1088,28 @@
 
     el('themeAnimation').addEventListener('change', (e) => {
       activeProfile().theme.animation = e.target.value;
+      scheduleSave();
+    });
+
+    // Applied when the field is left or Enter is pressed, not on every
+    // keystroke, so a half-typed name is never requested from Google Fonts.
+    el('themeFont').addEventListener('change', (e) => {
+      const family = e.target.value.trim().replace(/\s+/g, ' ');
+      if (family === '') {
+        activeProfile().theme.fontFamily = DEFAULT_FONT;
+        e.target.value = DEFAULT_FONT;
+      } else if (family.length > 64 || !/^[A-Za-z0-9 _-]+$/.test(family)) {
+        showToast('Font names can use letters, numbers, spaces and dashes only.');
+        e.target.value = activeProfile().theme.fontFamily || DEFAULT_FONT;
+        return;
+      } else {
+        activeProfile().theme.fontFamily = family;
+        e.target.value = family;
+      }
+      scheduleSave();
+    });
+    el('themeFontGoogle').addEventListener('change', (e) => {
+      activeProfile().theme.fontGoogle = e.target.checked;
       scheduleSave();
     });
 
